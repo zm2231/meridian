@@ -20,10 +20,10 @@ def load_embedding_model() -> ModelComponents:
     print(f"Attempting to load embedding model: {model_name}")
     try:
         tokenizer = AutoTokenizer.from_pretrained(
-            model_name, local_files_only=True, trust_remote_code=True
+            model_name, local_files_only=False, trust_remote_code=True
         )
         model = AutoModel.from_pretrained(
-            model_name, local_files_only=True, trust_remote_code=True
+            model_name, local_files_only=False, trust_remote_code=True
         )
 
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

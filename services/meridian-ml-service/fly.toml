@@ -4,7 +4,7 @@
 #
 
 app = 'meridian-ml-service'
-primary_region = 'cdg'
+primary_region = 'iad'
 
 [build]
 

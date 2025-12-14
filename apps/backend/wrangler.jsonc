@@ -5,6 +5,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "meridian-backend",
+  "account_id": "6715669bbbd5645dbc97bbfaeedada7e",
   "main": "src/index.ts",
   "compatibility_date": "2025-04-30",
   "compatibility_flags": ["nodejs_compat"],
@@ -29,7 +30,7 @@
     {
       "binding": "HYPERDRIVE",
       "id": "b748bf8359b74c519d64501151cecd80",
-      "localConnectionString": "postgresql://postgres:mysecretpassword@localhost:5432/postgres",
+      "localConnectionString": "postgresql://zain:ServBay.dev@localhost:5432/meridian?host=/Applications/ServBay/tmp",
     },
   ],
   /**
@@ -65,8 +66,6 @@
     {
       "binding": "ARTICLES_BUCKET",
       "bucket_name": "meridian-articles-prod",
-      "preview_bucket_name": "meridian-articles-dev",
-      "jurisdiction": "eu",
     },
   ],
   "workflows": [

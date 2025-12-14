@@ -224,7 +224,7 @@ export class ProcessIngestedItemWorkflow extends WorkflowEntrypoint<Env, Process
           { retries: { limit: 3, delay: '2 seconds', backoff: 'exponential' }, timeout: '1 minute' },
           async () => {
             const response = await generateText({
-              model: google('gemini-2.0-flash-001'),
+              model: google('gemini-2.5-flash-latest'),
               temperature: 0,
               prompt: getArticleRepresentationPrompt(article.title, article.url, article.contentBodyText),
             });
