@@ -34,7 +34,7 @@ export const ingestedItemStatusEnum = pgEnum('ingested_item_status', [
   'SKIPPED_TOO_OLD',
 ]);
 
-export const sourceTypeEnum = pgEnum('source_type', ['RSS']);
+export const sourceTypeEnum = pgEnum('source_type', ['RSS', 'EXA']);
 
 export const $publishers = pgTable('publishers', {
   id: serial('id').primaryKey(),

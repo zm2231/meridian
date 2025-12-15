@@ -31,6 +31,7 @@
     "@mozilla/readability": "^0.6.0",
     "@trigger.dev/sdk": "^4.3.0",
     "ai": "^4.3.9",
+    "exa-js": "^2.0.11",
     "fast-xml-parser": "^5.2.1",
     "linkedom": "^0.18.9",
     "neverthrow": "^8.2.0",

@@ -54,5 +54,13 @@ export default defineNuxtConfig({
 
   srcDir: 'src',
 
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    server: {
+      fs: {
+        // Allow serving files from the user's node_modules (pnpm hoisting)
+        allow: ['/Users/zain'],
+      },
+    },
+  },
 });
