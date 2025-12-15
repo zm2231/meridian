@@ -208,3 +208,6 @@ TODO.MD
 reportV5-confidential.ipynb
 
 .trigger
+.env.trigger
+.mcp.json
+.beads/

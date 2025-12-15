@@ -1,4 +1,4 @@
-import { schedules, logger } from "@trigger.dev/sdk/v3";
+import { schedules, logger } from "@trigger.dev/sdk";
 import { getDb } from "../../lib/db";
 import { $data_sources, lte, isNotNull, sql } from "@meridian/database";
 import { ingestSingleSource } from "./ingestSingleSource";

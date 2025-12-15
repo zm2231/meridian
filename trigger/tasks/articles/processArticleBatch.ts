@@ -1,4 +1,4 @@
-import { task, logger, wait } from "@trigger.dev/sdk/v3";
+import { task, logger, wait } from "@trigger.dev/sdk";
 import { getDb } from "../../lib/db";
 import { groupByDomain } from "../../lib/utils";
 import {

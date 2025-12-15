@@ -1,4 +1,4 @@
-import { task, logger } from "@trigger.dev/sdk/v3";
+import { task, logger } from "@trigger.dev/sdk";
 import { getDb } from "../../lib/db";
 import { uploadToR2 } from "../../lib/storage";
 import { parseRSSFeed } from "../../lib/parsers";
@@ -111,13 +111,11 @@ export const ingestSingleSource = task({
       });
     }
 
-    // Batch insert with conflict handling
+    // Batch insert with conflict handling (handles both item_id and url uniqueness)
     const insertedRows = await db
       .insert($ingested_items)
       .values(articlesToInsert)
-      .onConflictDoNothing({
-        target: [$ingested_items.data_source_id, $ingested_items.item_id_from_source],
-      })
+      .onConflictDoNothing()
       .returning({ id: $ingested_items.id });
 
     logger.info("Inserted new articles", {
@@ -151,6 +149,7 @@ export const ingestSingleSource = task({
       dataSourceId,
       articlesFound: articles.length,
       newArticles: insertedRows.length,
+      newArticleIds: insertedRows.map((r) => r.id),
     };
   },
 });

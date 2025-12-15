@@ -1,4 +1,4 @@
-import { task, logger } from "@trigger.dev/sdk/v3";
+import { task, logger } from "@trigger.dev/sdk";
 import { getDb } from "../../lib/db";
 import { uploadToR2 } from "../../lib/storage";
 import { createEmbeddings } from "../../lib/embeddings";
@@ -49,7 +49,7 @@ export const analyzeArticle = task({
     // Generate article representation
     logger.info("Generating article representation", { articleId });
     const representation = await generateText({
-      model: google("gemini-2.5-flash-latest"),
+      model: google("gemini-2.5-flash"),
       temperature: 0,
       prompt: getArticleRepresentationPrompt(title, url, content),
     });
