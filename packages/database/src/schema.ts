@@ -123,3 +123,27 @@ export const $newsletter = pgTable('newsletter', {
   email: text('email').notNull().unique(),
   createdAt: timestamp('created_at', { mode: 'date' }).default(sql`CURRENT_TIMESTAMP`),
 });
+
+/**
+ * Article summaries for caching and deduplication
+ * Stores AI-generated summaries with embeddings to avoid re-processing
+ */
+export const $article_summaries = pgTable(
+  'article_summaries',
+  {
+    id: serial('id').primaryKey(),
+    ingested_item_id: integer('ingested_item_id').references(() => $ingested_items.id),
+    url_hash: text('url_hash').notNull().unique(), // SHA256 of URL for deduplication
+    title: text('title').notNull(),
+    summary: text('summary').notNull(), // AI-generated summary
+    summary_embedding: vector('summary_embedding', { dimensions: 384 }),
+    topics: jsonb('topics').$type<string[]>(), // Extracted topics
+    geography: text('geography'), // Geographic focus (us, europe, asia, etc.)
+    entities: jsonb('entities').$type<string[]>(), // Key people, orgs, products
+    created_at: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+    expires_at: timestamp('expires_at', { mode: 'date' }), // TTL for cache invalidation
+  },
+  table => [
+    index('summaryEmbeddingIndex').using('hnsw', table.summary_embedding.op('vector_cosine_ops')),
+  ]
+);
