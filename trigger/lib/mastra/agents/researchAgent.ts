@@ -217,51 +217,125 @@ Return your response as a JSON array of research queries. Focus on the most impo
 /**
  * Discovery queries - broader news searches independent of existing clusters
  * These populate sections like "What Matters Now", geographic regions, etc.
+ *
+ * Query design principles (based on Exa neural search):
+ * - Use natural language phrases, not keyword stuffing
+ * - Include specific entities (people, orgs) for better relevance
+ * - Mix "analysis" keywords to get thoughtful content, not just headlines
  */
 const DISCOVERY_QUERY_TEMPLATES: {
   section: string;
-  queries: { query: string; intent: ResearchQueryIntent; daysBack: number }[];
+  queries: { query: string; intent: ResearchQueryIntent; daysBack: number; numResults?: number }[];
 }[] = [
   {
     section: "breaking",
     queries: [
-      { query: "breaking news major world events today", intent: "broaden", daysBack: 2 },
-      { query: "most important news stories this week significant developments", intent: "broaden", daysBack: 7 },
+      {
+        query: "most significant news developments today major world events expert analysis",
+        intent: "broaden",
+        daysBack: 2,
+        numResults: 12,
+      },
+      {
+        query: "breaking news analysis expert reactions implications what it means",
+        intent: "broaden",
+        daysBack: 3,
+      },
     ],
   },
   {
     section: "us",
     queries: [
-      { query: "United States policy news government legislation Congress", intent: "broaden", daysBack: 3 },
-      { query: "US economy business news federal reserve inflation jobs", intent: "broaden", daysBack: 3 },
+      {
+        query: "US policy news White House Congress legislation analysis implications",
+        intent: "broaden",
+        daysBack: 3,
+      },
+      {
+        query: "American politics government decisions federal policy what you need to know",
+        intent: "broaden",
+        daysBack: 4,
+      },
     ],
   },
   {
     section: "europe",
     queries: [
-      { query: "European Union news policy Brussels EU regulations", intent: "broaden", daysBack: 5 },
-      { query: "Europe politics economy UK Germany France news", intent: "broaden", daysBack: 5 },
+      {
+        query: "European Union policy news Brussels regulations analysis EU Commission",
+        intent: "broaden",
+        daysBack: 5,
+      },
+      {
+        query: "Europe politics economy UK France Germany developments implications",
+        intent: "broaden",
+        daysBack: 5,
+      },
     ],
   },
   {
     section: "asia",
     queries: [
-      { query: "China news policy economy technology Xi Jinping", intent: "broaden", daysBack: 5 },
-      { query: "Asia Pacific news Japan South Korea India geopolitics", intent: "broaden", daysBack: 5 },
+      {
+        query: "China policy economy technology government analysis Xi Jinping implications",
+        intent: "broaden",
+        daysBack: 5,
+      },
+      {
+        query: "Asia Pacific Japan Korea India geopolitics strategic developments analysis",
+        intent: "broaden",
+        daysBack: 5,
+      },
     ],
   },
   {
     section: "tech",
     queries: [
-      { query: "artificial intelligence AI news breakthroughs companies OpenAI Google", intent: "broaden", daysBack: 7 },
-      { query: "technology industry news startups funding Silicon Valley", intent: "broaden", daysBack: 7 },
+      {
+        query: "artificial intelligence AI breakthroughs OpenAI Google Anthropic analysis implications",
+        intent: "broaden",
+        daysBack: 7,
+      },
+      {
+        query: "technology startups funding venture capital Silicon Valley news analysis",
+        intent: "broaden",
+        daysBack: 7,
+      },
     ],
   },
   {
     section: "geopolitics",
     queries: [
-      { query: "geopolitics international relations diplomacy conflicts treaties", intent: "broaden", daysBack: 7 },
-      { query: "global security military defense NATO alliances", intent: "broaden", daysBack: 7 },
+      {
+        query: "international relations diplomacy treaties alliances strategic analysis implications",
+        intent: "broaden",
+        daysBack: 7,
+      },
+      {
+        query: "global security defense military NATO strategic developments expert analysis",
+        intent: "broaden",
+        daysBack: 7,
+      },
+    ],
+  },
+  {
+    section: "markets",
+    queries: [
+      {
+        query: "financial markets economy Federal Reserve interest rates analysis implications",
+        intent: "broaden",
+        daysBack: 3,
+      },
+      {
+        query: "global economics trade policy central banks monetary policy expert analysis",
+        intent: "broaden",
+        daysBack: 5,
+      },
+      {
+        query: "stock market analysis economic indicators recession inflation outlook",
+        intent: "broaden",
+        daysBack: 5,
+      },
     ],
   },
 ];
@@ -269,9 +343,12 @@ const DISCOVERY_QUERY_TEMPLATES: {
 /**
  * Generate discovery queries for broad news coverage
  * Returns queries for each section category to ensure diverse content
+ *
+ * @param sections - Array of section IDs to generate queries for
+ * @returns Array of research queries ready for Exa search
  */
 export function generateDiscoveryQueries(
-  sections: string[] = ["breaking", "us", "europe", "asia", "tech", "geopolitics"]
+  sections: string[] = ["breaking", "us", "europe", "asia", "tech", "geopolitics", "markets"]
 ): ResearchQuery[] {
   const queries: ResearchQuery[] = [];
 
@@ -283,7 +360,7 @@ export function generateDiscoveryQueries(
         query: q.query,
         intent: q.intent,
         priority: 2, // Lower priority than personalized queries
-        numResults: 10,
+        numResults: q.numResults ?? 10,
         daysBack: q.daysBack,
         relatedClusterTitle: `discovery_${template.section}`,
       });

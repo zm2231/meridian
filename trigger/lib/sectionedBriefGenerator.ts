@@ -70,6 +70,19 @@ export const DEFAULT_SECTIONS: SectionConfig[] = [
     maxArticles: 3,
     priority: 6,
   },
+  {
+    id: "markets",
+    title: "Markets & Economics",
+    type: "topic",
+    filter: {
+      topics: [
+        "markets", "economy", "economics", "finance", "federal reserve",
+        "interest rates", "inflation", "trade", "central bank", "stocks",
+      ],
+    },
+    maxArticles: 3,
+    priority: 7,
+  },
 ];
 
 export type ArticleForSection = {
@@ -243,6 +256,9 @@ function matchClusterToSection(
       return true;
     }
     if (discoverySectionId === "geopolitics" && section.id === "geopolitics") {
+      return true;
+    }
+    if (discoverySectionId === "markets" && section.id === "markets") {
       return true;
     }
 
@@ -620,6 +636,7 @@ const DISCOVERY_SECTION_MAP: Record<string, { geography?: string; sectionType: s
   asia: { geography: "asia", sectionType: "geographic" },
   tech: { sectionType: "topic" },
   geopolitics: { sectionType: "topic" },
+  markets: { sectionType: "topic" },
 };
 
 /**
