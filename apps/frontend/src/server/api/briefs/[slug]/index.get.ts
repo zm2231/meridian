@@ -1,4 +1,4 @@
-import { $reports, and, gte, lte } from '@meridian/database';
+import { $reports, and, desc, gte, lte } from '@meridian/database';
 import { ensureDate, formatReportDate, getDB } from '~/server/lib/utils';
 
 interface Brief {
@@ -35,9 +35,10 @@ export default defineEventHandler(async event => {
   const startOfDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const endOfDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1));
 
-  // get report created on this day
+  // get most recent report created on this day
   const report = await getDB(event).query.$reports.findFirst({
     where: and(gte($reports.createdAt, startOfDay), lte($reports.createdAt, endOfDay)),
+    orderBy: desc($reports.createdAt),
     columns: {
       id: true,
       createdAt: true,

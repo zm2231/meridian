@@ -221,11 +221,24 @@ function matchClusterToSection(
     );
   }
 
-  if (section.type === "topic" && section.filter?.topics) {
-    return cluster.topics.some((t) =>
+  // For topic and for_you sections, check both metadata topics AND article text
+  if ((section.type === "topic" || section.type === "for_you") && section.filter?.topics) {
+    // First check metadata topics
+    const metadataMatch = cluster.topics.some((t) =>
       section.filter!.topics!.some((ft) =>
         t.toLowerCase().includes(ft.toLowerCase())
       )
+    );
+    if (metadataMatch) return true;
+
+    // Fallback: search article text (title + embeddingText) for keywords
+    // This handles cases where articles don't have topic metadata
+    const clusterText = cluster.articles
+      .map((a) => `${a.title} ${a.embeddingText}`.toLowerCase())
+      .join(" ");
+
+    return section.filter.topics.some((topic) =>
+      clusterText.includes(topic.toLowerCase())
     );
   }
 
@@ -234,6 +247,11 @@ function matchClusterToSection(
 
 /**
  * Allocate clusters to sections
+ *
+ * Priority order:
+ * 1. "For You" section (priority 0) - gets clusters matching user interests
+ * 2. "What Matters Now" section - gets top remaining clusters
+ * 3. Other sections by priority - get remaining matching clusters
  */
 function allocateClustersToSections(
   clusters: ArticleCluster[],
@@ -247,20 +265,49 @@ function allocateClustersToSections(
     allocation.set(section.id, []);
   }
 
-  // Sort sections by priority
+  // Sort sections by priority (0 = highest priority)
   const sortedSections = [...sections].sort((a, b) => a.priority - b.priority);
 
-  // First pass: "What Matters Now" gets top clusters
-  const whatMatters = sortedSections.find((s) => s.type === "what_matters");
-  if (whatMatters) {
-    const topClusters = clusters.slice(0, whatMatters.maxArticles);
-    allocation.set(whatMatters.id, topClusters);
-    topClusters.forEach((_, i) => usedClusters.add(i));
+  // First pass: Process "for_you" sections first (they have priority 0)
+  // These get clusters that MATCH their filter, not just top clusters
+  for (const section of sortedSections) {
+    if (section.type !== "for_you") continue;
+
+    const currentAllocation = allocation.get(section.id) ?? [];
+
+    for (let i = 0; i < clusters.length; i++) {
+      if (usedClusters.has(i)) continue;
+      if (currentAllocation.length >= section.maxArticles) break;
+
+      const cluster = clusters[i];
+      if (matchClusterToSection(cluster, section)) {
+        currentAllocation.push(cluster);
+        usedClusters.add(i);
+      }
+    }
+
+    allocation.set(section.id, currentAllocation);
   }
 
-  // Second pass: Allocate remaining clusters to matching sections
+  // Second pass: "What Matters Now" gets top REMAINING clusters
+  const whatMatters = sortedSections.find((s) => s.type === "what_matters");
+  if (whatMatters) {
+    const currentAllocation = allocation.get(whatMatters.id) ?? [];
+    let added = 0;
+
+    for (let i = 0; i < clusters.length && added < whatMatters.maxArticles; i++) {
+      if (usedClusters.has(i)) continue;
+      currentAllocation.push(clusters[i]);
+      usedClusters.add(i);
+      added++;
+    }
+
+    allocation.set(whatMatters.id, currentAllocation);
+  }
+
+  // Third pass: Allocate remaining clusters to other matching sections
   for (const section of sortedSections) {
-    if (section.type === "what_matters") continue;
+    if (section.type === "what_matters" || section.type === "for_you") continue;
 
     const currentAllocation = allocation.get(section.id) ?? [];
     if (currentAllocation.length >= section.maxArticles) continue;

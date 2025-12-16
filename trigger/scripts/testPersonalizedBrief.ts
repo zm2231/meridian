@@ -44,6 +44,7 @@ async function main() {
       {
         lookbackHours: 48,
         enableResearch: true,
+        minArticles: 5, // Lower threshold for testing with limited data
         userProfile,
       }
     );
