@@ -7,8 +7,8 @@
  * - Multi-step reasoning workflows
  */
 
-// Re-export agents for easy access
-export { researchQueryAgent, generateResearchQueries } from "./agents/researchAgent";
+// Re-export research query generation functions
+export { generateResearchQueries, generateDiscoveryQueries } from "./agents/researchAgent";
 
 // Types for research queries
 export type ResearchQueryIntent = "deepen" | "broaden" | "verify" | "personalize";

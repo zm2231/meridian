@@ -2,6 +2,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { logger } from "@trigger.dev/sdk";
 import type { ExaSearchResult } from "./exaClient";
+import type { ResearchQuery } from "./mastra";
 
 /**
  * Section configuration for multi-section briefs
@@ -205,13 +206,62 @@ function clusterArticles(
 
 /**
  * Match a cluster to a section based on its topics and geography
+ * Prioritizes research clusters with "personalize" intent for "For You" sections
+ * Discovery clusters are routed to their designated sections
  */
 function matchClusterToSection(
   cluster: ArticleCluster,
   section: SectionConfig
 ): boolean {
+  // Cast to access research-specific properties
+  const researchCluster = cluster as ArticleCluster & {
+    isResearchCluster?: boolean;
+    researchIntent?: string;
+    discoverySectionId?: string;
+  };
+
+  // Handle discovery clusters - they should go to their designated sections
+  if (researchCluster.isResearchCluster && researchCluster.discoverySectionId) {
+    const discoverySectionId = researchCluster.discoverySectionId;
+
+    // Map discovery section IDs to our section IDs
+    if (discoverySectionId === "breaking" && section.type === "what_matters") {
+      return true;
+    }
+    if (discoverySectionId === "us" && section.id === "us") {
+      return true;
+    }
+    if (discoverySectionId === "europe" && section.id === "europe") {
+      return true;
+    }
+    if (discoverySectionId === "asia" && section.id === "asia") {
+      return true;
+    }
+    if (discoverySectionId === "tech" && section.id === "technology") {
+      return true;
+    }
+    if (discoverySectionId === "geopolitics" && section.id === "geopolitics") {
+      return true;
+    }
+
+    // Discovery clusters should NOT match "for_you" or other sections
+    return false;
+  }
+
+  // Research clusters with "personalize" intent go to "For You" sections
+  if (section.type === "for_you" && researchCluster.isResearchCluster) {
+    if (researchCluster.researchIntent === "personalize") {
+      return true; // Always match personalize clusters to "For You"
+    }
+  }
+
   if (section.type === "what_matters") {
-    return true; // Top clusters go to "What Matters Now"
+    // Research clusters with personalize intent should NOT go to "What Matters"
+    // They're reserved for "For You" sections
+    if (researchCluster.isResearchCluster && researchCluster.researchIntent === "personalize") {
+      return false;
+    }
+    return true; // Other top clusters go to "What Matters Now"
   }
 
   if (section.type === "geographic" && section.filter?.geography) {
@@ -331,6 +381,7 @@ function allocateClustersToSections(
 
 /**
  * Generate a summary for a section's clusters
+ * Produces Iliane-quality multi-paragraph analysis with key indicators
  */
 async function generateSectionSummary(
   section: SectionConfig,
@@ -342,37 +393,71 @@ async function generateSectionSummary(
     return "";
   }
 
+  // Build rich context from each cluster including full article text
   const clusterContext = clusters
-    .map(
-      (cluster, i) =>
-        `### Story ${i + 1}: ${cluster.title}
-${cluster.articles.length} articles from: ${Array.from(new Set(cluster.articles.map((a) => a.sourceName))).join(", ")}
+    .map((cluster, i) => {
+      const sources = Array.from(new Set(cluster.articles.map((a) => a.sourceName)));
+      const articleDetails = cluster.articles
+        .slice(0, 5) // Use more articles for richer analysis
+        .map((a) => `**${a.title}** (${a.sourceName}):\n${a.embeddingText.slice(0, 800)}`)
+        .join("\n\n");
 
-Key points:
-${cluster.articles
-  .slice(0, 3)
-  .map((a) => `- **${a.title}**: ${a.embeddingText.slice(0, 300)}...`)
-  .join("\n")}`
-    )
-    .join("\n\n");
+      return `### Story ${i + 1}: ${cluster.title}
+**Coverage**: ${cluster.articles.length} articles from ${sources.length} sources (${sources.slice(0, 5).join(", ")})
+**Topics**: ${cluster.topics.join(", ") || "General"}
+
+**Source Material**:
+${articleDetails}`;
+    })
+    .join("\n\n---\n\n");
 
   const sectionPrompt = getSectionPrompt(section, userProfile);
 
   const result = await generateText({
     model: google("gemini-2.5-flash"),
-    temperature: 0.3,
+    temperature: 0.4, // Slightly higher for more natural writing
     prompt: `${sectionPrompt}
 
-Analyze these ${clusters.length} story clusters and write analysis for each:
+You are writing a professional intelligence brief in the style of premium newsletters like Iliane, Stratechery, or The Information. Your analysis should be substantive, insightful, and written for sophisticated readers.
+
+## Source Material
 
 ${clusterContext}
 
-For each story, provide:
-1. A concise headline/summary (1 sentence)
-2. Key developments and facts (3-5 bullet points)
-3. An "Analytical Interpretation" paragraph explaining the significance and implications
+## Instructions
 
-Use clear, professional prose. Focus on what decision-makers need to know.`,
+For EACH story cluster above, write a complete news story analysis following this exact structure:
+
+### [Story Number]. [Compelling Headline That Captures the Key Development]
+
+**The Context**: Start with 2-3 sentences providing essential background. What has led up to this moment? Why does this matter now?
+
+**Key Developments**:
+- [Specific fact or development with concrete details]
+- [Another key development with numbers/names where available]
+- [Additional relevant development]
+- [Any official statements or reactions]
+
+**Analytical Interpretation**: Write 2-3 substantive paragraphs analyzing what this means. Consider:
+- What are the immediate implications?
+- How does this fit into broader trends?
+- What should readers watch for next?
+- What are the second-order effects?
+
+**Key Indicators to Watch**:
+📊 [Specific metric, decision, or event to monitor]
+📊 [Another concrete indicator]
+📊 [Third indicator if relevant]
+
+---
+
+## Guidelines
+- Write in clear, authoritative prose without hedging language
+- Include specific numbers, names, and dates when available in the source material
+- Connect developments to larger trends and implications
+- Avoid generic analysis—be specific about WHY things matter
+- Each story should be 300-500 words
+- The analysis should feel like it's from a senior analyst briefing a decision-maker`,
   });
 
   return result.text;
@@ -449,37 +534,224 @@ function buildForYouPrompt(userProfile?: UserProfileForBrief): string {
 }
 
 /**
- * Integrate Exa research results into clusters
+ * Type for research article converted to cluster-compatible format
  */
-export function integrateResearchResults(
-  clusters: ArticleCluster[],
-  researchResults: { query: { relatedClusterTitle?: string }; articles: ExaSearchResult[] }[]
+export type ResearchArticle = {
+  id: number; // Generated ID (negative to avoid collision with DB articles)
+  title: string;
+  url: string;
+  embeddingText: string;
+  embedding: number[]; // Empty array for research articles
+  publishedAt: Date | null;
+  sourceName: string;
+  topics?: string[];
+  geography?: string;
+  isResearch: true; // Flag to identify research articles
+};
+
+let researchArticleIdCounter = -1;
+
+/**
+ * Convert Exa search result to ArticleForSection format
+ */
+function convertExaToArticle(exa: ExaSearchResult, queryTopics: string[]): ResearchArticle {
+  const id = researchArticleIdCounter--;
+  const domain = new URL(exa.url).hostname.replace("www.", "");
+
+  return {
+    id,
+    title: exa.title || "Untitled",
+    url: exa.url,
+    embeddingText: exa.text?.slice(0, 1000) || "",
+    embedding: [], // Research articles don't have embeddings
+    publishedAt: exa.publishedDate ? new Date(exa.publishedDate) : null,
+    sourceName: domain,
+    topics: queryTopics,
+    isResearch: true,
+  };
+}
+
+/**
+ * Map discovery section IDs to geography values and section types
+ */
+const DISCOVERY_SECTION_MAP: Record<string, { geography?: string; sectionType: string }> = {
+  breaking: { sectionType: "what_matters" },
+  us: { geography: "united states", sectionType: "geographic" },
+  europe: { geography: "europe", sectionType: "geographic" },
+  asia: { geography: "asia", sectionType: "geographic" },
+  tech: { sectionType: "topic" },
+  geopolitics: { sectionType: "topic" },
+};
+
+/**
+ * Create research clusters from Exa results
+ * Groups articles by query intent, creating separate clusters for personalization
+ */
+export function createResearchClusters(
+  researchResults: { query: ResearchQuery; articles: ExaSearchResult[] }[]
 ): ArticleCluster[] {
-  // For now, add research articles as supplementary context
-  // In a more sophisticated implementation, we'd merge them into clusters
-  const enrichedClusters = [...clusters];
+  const researchClusters: ArticleCluster[] = [];
 
   for (const result of researchResults) {
     if (result.articles.length === 0) continue;
 
-    // Find matching cluster by title
-    const matchingCluster = enrichedClusters.find(
-      (c) =>
-        result.query.relatedClusterTitle &&
-        c.title.toLowerCase().includes(result.query.relatedClusterTitle.toLowerCase())
+    // Extract topics from query for matching
+    const queryTopics = extractTopicsFromQuery(result.query.query);
+
+    // Check if this is a discovery query and extract section info
+    let discoveryGeography: string | undefined;
+    let discoverySectionId: string | undefined;
+    if (result.query.relatedClusterTitle?.startsWith("discovery_")) {
+      discoverySectionId = result.query.relatedClusterTitle.replace("discovery_", "");
+      const sectionInfo = DISCOVERY_SECTION_MAP[discoverySectionId];
+      if (sectionInfo?.geography) {
+        discoveryGeography = sectionInfo.geography;
+      }
+    }
+
+    // Convert Exa articles to ArticleForSection format
+    const articles = result.articles.map((exa) =>
+      convertExaToArticle(exa, queryTopics) as unknown as ArticleForSection
+    );
+
+    // Calculate score based on article count and intent priority
+    const intentPriority = {
+      personalize: 4,
+      deepen: 3,
+      broaden: 2,
+      verify: 1,
+    };
+
+    const score =
+      articles.length * 0.4 +
+      (intentPriority[result.query.intent] ?? 1) * 0.6;
+
+    researchClusters.push({
+      title: result.articles[0]?.title || result.query.query,
+      articles,
+      topics: queryTopics,
+      geography: discoveryGeography, // Set geography from discovery section
+      score,
+      isResearchCluster: true,
+      researchIntent: result.query.intent,
+      discoverySectionId, // Track which discovery section this belongs to
+    } as ArticleCluster & { isResearchCluster: boolean; researchIntent: string; discoverySectionId?: string });
+
+    logger.info("Created research cluster", {
+      query: result.query.query,
+      intent: result.query.intent,
+      articleCount: articles.length,
+      topics: queryTopics,
+      geography: discoveryGeography,
+      discoverySectionId,
+    });
+  }
+
+  return researchClusters;
+}
+
+/**
+ * Extract topics from a search query
+ */
+function extractTopicsFromQuery(query: string): string[] {
+  // Common topic keywords to look for
+  const topicKeywords = [
+    "AI", "artificial intelligence", "machine learning", "technology", "tech",
+    "startups", "venture capital", "crypto", "blockchain", "climate",
+    "politics", "geopolitics", "economy", "markets", "finance",
+    "healthcare", "biotech", "energy", "defense", "security",
+  ];
+
+  const queryLower = query.toLowerCase();
+  const topics = topicKeywords.filter((topic) =>
+    queryLower.includes(topic.toLowerCase())
+  );
+
+  // If no matches, use first few words as topic
+  if (topics.length === 0) {
+    const words = query.split(" ").slice(0, 3);
+    topics.push(words.join(" "));
+  }
+
+  return topics;
+}
+
+/**
+ * Integrate Exa research results into clusters
+ *
+ * Strategy:
+ * 1. For "personalize" intent queries → create dedicated clusters for "For You" section
+ * 2. For "deepen" queries → add articles as supplementary context to matched clusters
+ * 3. For "broaden"/"verify" queries → create new clusters if significant enough
+ */
+export function integrateResearchResults(
+  clusters: ArticleCluster[],
+  researchResults: { query: ResearchQuery; articles: ExaSearchResult[] }[]
+): ArticleCluster[] {
+  if (!researchResults || researchResults.length === 0) {
+    return clusters;
+  }
+
+  const enrichedClusters = [...clusters];
+
+  // Separate research results by intent
+  const personalizeResults = researchResults.filter((r) => r.query.intent === "personalize");
+  const deepenResults = researchResults.filter((r) => r.query.intent === "deepen");
+  const broadenResults = researchResults.filter((r) =>
+    r.query.intent === "broaden" || r.query.intent === "verify"
+  );
+
+  // 1. Create dedicated clusters from "personalize" queries (highest priority for "For You")
+  const personalizedClusters = createResearchClusters(personalizeResults);
+
+  // Add personalized clusters at the beginning (they'll be picked up by "For You" section)
+  enrichedClusters.unshift(...personalizedClusters);
+
+  logger.info("Added personalized research clusters", {
+    count: personalizedClusters.length,
+    totalArticles: personalizedClusters.reduce((sum, c) => sum + c.articles.length, 0),
+  });
+
+  // 2. For "deepen" results, add as supplementary content to matched clusters
+  for (const result of deepenResults) {
+    if (result.articles.length === 0) continue;
+
+    const matchingCluster = enrichedClusters.find((c) =>
+      result.query.relatedClusterTitle &&
+      c.title.toLowerCase().includes(result.query.relatedClusterTitle.toLowerCase())
     );
 
     if (matchingCluster) {
-      // Add research articles to cluster's supplementary content
-      // (This is a simplified integration - could be more sophisticated)
-      logger.info("Enriching cluster with research", {
+      // Add research articles to existing cluster
+      const queryTopics = extractTopicsFromQuery(result.query.query);
+      const newArticles = result.articles.map((exa) =>
+        convertExaToArticle(exa, queryTopics) as unknown as ArticleForSection
+      );
+      matchingCluster.articles.push(...newArticles);
+      matchingCluster.score += newArticles.length * 0.2; // Boost score
+
+      logger.info("Enriched existing cluster with research", {
         clusterTitle: matchingCluster.title,
-        researchArticles: result.articles.length,
+        addedArticles: newArticles.length,
       });
     }
   }
 
-  return enrichedClusters;
+  // 3. Create new clusters from "broaden"/"verify" queries if they have enough articles
+  const broadenClusters = createResearchClusters(
+    broadenResults.filter((r) => r.articles.length >= 3)
+  );
+  enrichedClusters.push(...broadenClusters);
+
+  logger.info("Research integration complete", {
+    originalClusters: clusters.length,
+    finalClusters: enrichedClusters.length,
+    personalizedClusters: personalizedClusters.length,
+    broadenClusters: broadenClusters.length,
+  });
+
+  // Re-sort by score
+  return enrichedClusters.sort((a, b) => b.score - a.score);
 }
 
 /**
@@ -517,7 +789,7 @@ export type UserProfileForBrief = {
 export async function generateSectionedBrief(
   articles: ArticleForSection[],
   sections: SectionConfig[] = DEFAULT_SECTIONS,
-  researchResults?: { query: { relatedClusterTitle?: string }; articles: ExaSearchResult[] }[],
+  researchResults?: { query: ResearchQuery; articles: ExaSearchResult[] }[],
   userProfile?: UserProfileForBrief
 ): Promise<SectionedBrief> {
   logger.info("Generating sectioned brief", {

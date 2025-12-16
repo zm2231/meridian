@@ -4,6 +4,7 @@ import {
   $data_sources,
   $ingested_items,
   $reports,
+  $research_articles,
   eq,
   gte,
   and,
@@ -18,7 +19,8 @@ import {
   type SectionConfig,
 } from "../../lib/sectionedBriefGenerator";
 import { dynamicExaResearch, type DynamicExaResearchResult } from "../exa/dynamicExaResearch";
-import type { ClusterSummary } from "../../lib/mastra";
+import type { ClusterSummary, ResearchQuery } from "../../lib/mastra";
+import type { ExaSearchResult } from "../../lib/exaClient";
 
 /**
  * Comprehensive user profile for personalized brief generation.
@@ -114,7 +116,7 @@ export const generateEnhancedBrief = task({
     const lookbackHours = payload.lookbackHours ?? 48;
     const minArticles = payload.minArticles ?? 10;
     const enableResearch = payload.enableResearch ?? true;
-    const maxResearchQueries = payload.maxResearchQueries ?? 5;
+    const maxResearchQueries = payload.maxResearchQueries ?? 15; // Increased to accommodate discovery queries
     const userProfile = payload.userProfile;
     const includeForYouSection = payload.includeForYouSection ?? !!userProfile;
 
@@ -232,9 +234,13 @@ export const generateEnhancedBrief = task({
 
     // Execute dynamic research if enabled
     let researchOutput: DynamicExaResearchResult | null = null;
+    let researchResults: { query: ResearchQuery; articles: ExaSearchResult[] }[] | undefined;
 
     if (enableResearch && articlesForBrief.length >= minArticles) {
       logger.info("Executing dynamic Exa research");
+
+      // Generate unique run ID for this research batch
+      const researchRunId = `research_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
       // Create cluster summaries for research agent
       const clusterSummaries: ClusterSummary[] = articlesForBrief
@@ -268,14 +274,54 @@ export const generateEnhancedBrief = task({
           clusters: clusterSummaries,
           maxQueries: maxResearchQueries,
           userProfile,
+          runId: researchRunId,
+          enableDiscovery: true, // Enable broader news coverage queries
         });
 
         if (result.ok) {
           researchOutput = result.output;
           logger.info("Dynamic research completed", {
             queriesExecuted: researchOutput.queries.length,
-            articlesFound: researchOutput.totalArticles,
+            articlesFound: researchOutput.articleCount,
           });
+
+          // Fetch full articles from database
+          if (researchOutput.articleCount > 0) {
+            const savedArticles = await db
+              .select()
+              .from($research_articles)
+              .where(eq($research_articles.run_id, researchRunId));
+
+            logger.info("Fetched research articles from database", {
+              count: savedArticles.length,
+            });
+
+            // Group articles by query and convert to ExaSearchResult format
+            const articlesByQuery = new Map<string, ExaSearchResult[]>();
+            for (const article of savedArticles) {
+              const key = `${article.query}|${article.query_intent}`;
+              if (!articlesByQuery.has(key)) {
+                articlesByQuery.set(key, []);
+              }
+              articlesByQuery.get(key)!.push({
+                url: article.url,
+                title: article.title || undefined,
+                text: article.text || undefined,
+                author: article.author || undefined,
+                publishedDate: article.published_date?.toISOString(),
+                score: article.score ? article.score / 1000 : undefined,
+              });
+            }
+
+            // Build research results matching the expected format
+            researchResults = researchOutput.queries.map((query) => {
+              const key = `${query.query}|${query.intent}`;
+              return {
+                query,
+                articles: articlesByQuery.get(key) || [],
+              };
+            });
+          }
         }
       } catch (error) {
         logger.warn("Dynamic research failed, continuing without it", {
@@ -293,7 +339,7 @@ export const generateEnhancedBrief = task({
     const brief = await generateSectionedBrief(
       articlesForBrief,
       sections,
-      researchOutput?.results,
+      researchResults,
       userProfile
     );
 
@@ -355,7 +401,7 @@ export const generateEnhancedBrief = task({
       totalArticles,
       totalSources,
       researchQueriesExecuted: researchOutput?.queries.length,
-      researchArticlesFound: researchOutput?.totalArticles,
+      researchArticlesFound: researchOutput?.articleCount,
     };
   },
 });

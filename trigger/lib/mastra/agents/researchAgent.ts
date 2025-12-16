@@ -1,18 +1,14 @@
-import { Agent } from "@mastra/core/agent";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { generateText } from "ai";
 import { z } from "zod";
-import type { ClusterSummary, ResearchQuery } from "../index";
+import type { ClusterSummary, ResearchQuery, ResearchQueryIntent } from "../index";
 
-/**
- * Research Query Generation Agent
- *
- * Analyzes article clusters and generates follow-up Exa search queries to:
- * 1. Deepen understanding of trending stories
- * 2. Broaden context with related topics
- * 3. Verify key claims from authoritative sources
- */
-export const researchQueryAgent = new Agent({
-  name: "research-query-generator",
-  instructions: `You are an expert research analyst who generates targeted search queries to enhance news intelligence briefs.
+// Create Google AI provider instance
+const google = createGoogleGenerativeAI({
+  apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+});
+
+const RESEARCH_AGENT_INSTRUCTIONS = `You are an expert research analyst who generates targeted search queries to enhance news intelligence briefs.
 
 Your task is to analyze article clusters and generate follow-up search queries for the Exa API to gather additional information.
 
@@ -34,10 +30,7 @@ Return a JSON array of research queries. Each query should have:
 - priority: 1-5 (1 = highest priority)
 - numResults: Number of results to fetch (5-20)
 - daysBack: How far back to search (1-14 days)
-- relatedClusterTitle: Which cluster this query relates to`,
-
-  model: "google/gemini-2.5-flash",
-});
+- relatedClusterTitle: Which cluster this query relates to`;
 
 // Schema for parsing research queries from agent output
 export const ResearchQuerySchema = z.object({
@@ -135,6 +128,7 @@ function buildUserProfileContext(userProfile?: UserProfileForResearch): string {
 
 /**
  * Generate research queries from article clusters
+ * Uses AI SDK v4 directly (bypasses Mastra to avoid streaming issues)
  */
 export async function generateResearchQueries(
   clusters: ClusterSummary[],
@@ -176,19 +170,19 @@ For example, if the user works in tech and there's news about tariffs, generate 
 `
     : "";
 
-  const response = await researchQueryAgent.generate([
-    {
-      role: "user",
-      content: `${basePrompt}
+  try {
+    // Use AI SDK v4 generateText directly (bypasses Mastra streaming issues)
+    const response = await generateText({
+      model: google("gemini-2.5-flash"),
+      system: RESEARCH_AGENT_INSTRUCTIONS,
+      prompt: `${basePrompt}
 ${personalizedInstructions}
 Return your response as a JSON array of research queries. Focus on the most important clusters and knowledge gaps.${hasUserProfile ? " Include personalized queries based on the user profile." : ""}`,
-    },
-  ]);
+    });
 
-  // Parse the response - extract JSON from the text
-  const text = response.text;
+    // Parse the response - extract JSON from the text
+    const text = response.text;
 
-  try {
     // Try to find JSON array in the response
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
@@ -196,9 +190,88 @@ Return your response as a JSON array of research queries. Focus on the most impo
       const validated = ResearchQueriesArraySchema.parse(parsed);
       return validated;
     }
-  } catch {
-    console.error("Failed to parse research queries from agent response");
+  } catch (error) {
+    console.error("Failed to generate research queries:", error);
   }
 
   return [];
+}
+
+/**
+ * Discovery queries - broader news searches independent of existing clusters
+ * These populate sections like "What Matters Now", geographic regions, etc.
+ */
+const DISCOVERY_QUERY_TEMPLATES: {
+  section: string;
+  queries: { query: string; intent: ResearchQueryIntent; daysBack: number }[];
+}[] = [
+  {
+    section: "breaking",
+    queries: [
+      { query: "breaking news major world events today", intent: "broaden", daysBack: 2 },
+      { query: "most important news stories this week significant developments", intent: "broaden", daysBack: 7 },
+    ],
+  },
+  {
+    section: "us",
+    queries: [
+      { query: "United States policy news government legislation Congress", intent: "broaden", daysBack: 3 },
+      { query: "US economy business news federal reserve inflation jobs", intent: "broaden", daysBack: 3 },
+    ],
+  },
+  {
+    section: "europe",
+    queries: [
+      { query: "European Union news policy Brussels EU regulations", intent: "broaden", daysBack: 5 },
+      { query: "Europe politics economy UK Germany France news", intent: "broaden", daysBack: 5 },
+    ],
+  },
+  {
+    section: "asia",
+    queries: [
+      { query: "China news policy economy technology Xi Jinping", intent: "broaden", daysBack: 5 },
+      { query: "Asia Pacific news Japan South Korea India geopolitics", intent: "broaden", daysBack: 5 },
+    ],
+  },
+  {
+    section: "tech",
+    queries: [
+      { query: "artificial intelligence AI news breakthroughs companies OpenAI Google", intent: "broaden", daysBack: 7 },
+      { query: "technology industry news startups funding Silicon Valley", intent: "broaden", daysBack: 7 },
+    ],
+  },
+  {
+    section: "geopolitics",
+    queries: [
+      { query: "geopolitics international relations diplomacy conflicts treaties", intent: "broaden", daysBack: 7 },
+      { query: "global security military defense NATO alliances", intent: "broaden", daysBack: 7 },
+    ],
+  },
+];
+
+/**
+ * Generate discovery queries for broad news coverage
+ * Returns queries for each section category to ensure diverse content
+ */
+export function generateDiscoveryQueries(
+  sections: string[] = ["breaking", "us", "europe", "asia", "tech", "geopolitics"]
+): ResearchQuery[] {
+  const queries: ResearchQuery[] = [];
+
+  for (const template of DISCOVERY_QUERY_TEMPLATES) {
+    if (!sections.includes(template.section)) continue;
+
+    for (const q of template.queries) {
+      queries.push({
+        query: q.query,
+        intent: q.intent,
+        priority: 2, // Lower priority than personalized queries
+        numResults: 10,
+        daysBack: q.daysBack,
+        relatedClusterTitle: `discovery_${template.section}`,
+      });
+    }
+  }
+
+  return queries;
 }

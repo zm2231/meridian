@@ -125,6 +125,30 @@ export const $newsletter = pgTable('newsletter', {
 });
 
 /**
+ * Research articles from Exa API queries
+ * Stored separately to avoid Trigger.dev payload size limits
+ */
+export const $research_articles = pgTable(
+  'research_articles',
+  {
+    id: serial('id').primaryKey(),
+    run_id: text('run_id').notNull(), // Trigger.dev run ID for grouping
+    query: text('query').notNull(), // The search query that found this article
+    query_intent: text('query_intent').notNull(), // deepen, broaden, verify, personalize
+    url: text('url').notNull(),
+    title: text('title'),
+    text: text('text'), // Full article text
+    author: text('author'),
+    published_date: timestamp('published_date', { mode: 'date' }),
+    score: integer('score'), // Exa relevance score (stored as int * 1000)
+    created_at: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+  },
+  table => [
+    index('researchArticlesRunIdIndex').on(table.run_id),
+  ]
+);
+
+/**
  * Article summaries for caching and deduplication
  * Stores AI-generated summaries with embeddings to avoid re-processing
  */
