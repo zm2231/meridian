@@ -413,12 +413,28 @@ ${articleDetails}`;
 
   const sectionPrompt = getSectionPrompt(section, userProfile);
 
+  // Get word count target based on section type
+  const wordTargets: Record<SectionConfig["type"], string> = {
+    for_you: "400-600 words (deeper, more relevant to user)",
+    what_matters: "300-450 words (concise but complete)",
+    geographic: "250-400 words (brief regional updates)",
+    topic: "350-500 words (technical depth)",
+  };
+  const wordTarget = wordTargets[section.type] || "300-450 words";
+
+  // Add "For Your Desk" intro for personalized sections
+  const forYourDeskInstruction = section.type === "for_you" && userProfile
+    ? `
+**For Your Desk**: Begin each story with 1-2 sentences directly connecting the news to the reader's ${userProfile.work?.industry || "industry"} and ${userProfile.work?.role || "role"}. Make it immediately clear why THEY specifically should care.
+`
+    : "";
+
   const result = await generateText({
     model: google("gemini-2.5-flash"),
     temperature: 0.4, // Slightly higher for more natural writing
     prompt: `${sectionPrompt}
 
-You are writing a professional intelligence brief in the style of premium newsletters like Iliane, Stratechery, or The Information. Your analysis should be substantive, insightful, and written for sophisticated readers.
+You are writing a professional intelligence brief in the **Axios Smart Brevity** style—the format used by top newsletters like Axios, Politico Playbook, and Morning Brew. Your analysis should be scannable, substantive, and respect the reader's time.
 
 ## Source Material
 
@@ -426,108 +442,129 @@ ${clusterContext}
 
 ## Instructions
 
-For EACH story cluster above, write a complete news story analysis following this exact structure:
+For EACH story cluster above, write a complete news story analysis following this **Smart Brevity** structure:
 
-### [Story Number]. [Compelling Headline That Captures the Key Development]
+### [Story Number]. [Active, Compelling Headline]
+${forYourDeskInstruction}
+**Why This Matters**: 2-3 sentences on the significance and immediate relevance. Answer: Why should a busy reader care about this RIGHT NOW?
 
-**The Context**: Start with 2-3 sentences providing essential background. What has led up to this moment? Why does this matter now?
+**What's Happening**:
+- [Key development with specific numbers/names/dates]
+- [Another concrete development]
+- [Official statements or reactions]
+- [Additional context if needed]
 
-**Key Developments**:
-- [Specific fact or development with concrete details]
-- [Another key development with numbers/names where available]
-- [Additional relevant development]
-- [Any official statements or reactions]
+**The Big Picture**: 2-3 paragraphs analyzing the implications:
+- Immediate impact on stakeholders
+- Connection to broader trends
+- Second-order effects
+- What to watch next
 
-**Analytical Interpretation**: Write 2-3 substantive paragraphs analyzing what this means. Consider:
-- What are the immediate implications?
-- How does this fit into broader trends?
-- What should readers watch for next?
-- What are the second-order effects?
-
-**Key Indicators to Watch**:
-📊 [Specific metric, decision, or event to monitor]
-📊 [Another concrete indicator]
-📊 [Third indicator if relevant]
+**Key Indicators**:
+📊 [Specific metric or decision to monitor]
+⏰ [Timeline or date to watch]
+🎯 [Data point that signals change]
 
 ---
 
-## Guidelines
-- Write in clear, authoritative prose without hedging language
-- Include specific numbers, names, and dates when available in the source material
-- Connect developments to larger trends and implications
-- Avoid generic analysis—be specific about WHY things matter
-- Each story should be 300-500 words
-- The analysis should feel like it's from a senior analyst briefing a decision-maker`,
+## Smart Brevity Guidelines
+- **Lead with WHY**: Every story opens with why it matters, not what happened
+- **Be specific**: Include concrete numbers, names, and dates—no vague language
+- **Use active voice**: "Apple launched" not "A new product was launched by Apple"
+- **Front-load value**: The first sentence of each section should deliver the key insight
+- **Target word count**: ${wordTarget}
+- **Avoid hedging**: Write with confidence—"This signals" not "This might suggest"
+- **No filler**: Cut phrases like "It's worth noting" or "Interestingly"
+- The analysis should feel like it's from a senior analyst briefing a time-pressed executive`,
   });
 
   return result.text;
 }
 
 /**
- * Get section-specific prompt guidance
+ * Get section-specific prompt guidance with Smart Brevity context
  */
 function getSectionPrompt(section: SectionConfig, userProfile?: UserProfileForBrief): string {
   switch (section.type) {
     case "what_matters":
-      return "You are a senior intelligence analyst writing the 'What Matters Now' section of a daily brief. Focus on the most significant global developments that could impact decision-makers.";
+      return `You are a senior intelligence analyst writing the 'What Matters Now' section—the opener that busy executives read first.
+
+SECTION GOAL: Surface the 2-3 most consequential global developments that decision-makers need to know TODAY.
+
+VOICE: Authoritative but accessible. Think "trusted advisor" not "academic paper."`;
+
     case "geographic":
-      return `You are a regional analyst specializing in ${section.title}. Focus on developments specific to this region and their local and global implications.`;
+      return `You are a regional correspondent covering ${section.title} for an executive audience.
+
+SECTION GOAL: Deliver region-specific developments that have cross-border implications or signal emerging trends.
+
+VOICE: On-the-ground expertise. Focus on developments that wouldn't make global headlines but matter for anyone with ${section.title} exposure.`;
+
     case "topic":
-      return `You are a subject matter expert in ${section.title}. Provide deep technical analysis of developments in this domain.`;
+      return `You are a domain expert writing the ${section.title} section for technically-savvy readers.
+
+SECTION GOAL: Cover developments in this space with enough depth for specialists while remaining accessible to generalists.
+
+VOICE: Expert but not jargon-heavy. Translate technical significance into business impact.`;
+
     case "for_you":
       return buildForYouPrompt(userProfile);
+
     default:
-      return "You are an intelligence analyst creating a concise brief.";
+      return "You are an intelligence analyst creating a concise brief in Smart Brevity format.";
   }
 }
 
 /**
  * Build a personalized prompt for the "For You" section based on user profile
+ * Uses Smart Brevity format with personalized context hooks
  */
 function buildForYouPrompt(userProfile?: UserProfileForBrief): string {
   if (!userProfile) {
-    return "You are a personalized analyst creating a tailored brief based on the user's interests. Emphasize relevance and actionable insights.";
+    return `You are writing the 'For You' section—personalized intelligence tailored to the reader's professional context.
+
+SECTION GOAL: Surface stories that directly impact the reader's work, industry, or stated interests.
+
+VOICE: Personal and direct. Use "you" and "your" to make connections explicit.`;
   }
 
   const parts: string[] = [
-    "You are a personalized intelligence analyst creating a tailored 'For You' section.",
+    `You are writing the 'For You' section—the most valuable part of the brief because it's tailored specifically to THIS reader.`,
     "",
-    "USER CONTEXT:",
+    "READER PROFILE:",
   ];
 
   if (userProfile.work) {
     const work = userProfile.work;
-    if (work.industry) parts.push(`- Works in: ${work.industry}`);
-    if (work.role) parts.push(`- Role: ${work.role}`);
-    if (work.seniority) parts.push(`- Seniority: ${work.seniority}`);
-    if (work.company) parts.push(`- Company type: ${work.company}`);
+    if (work.industry) parts.push(`• Industry: ${work.industry}`);
+    if (work.role) parts.push(`• Role: ${work.role}`);
+    if (work.seniority) parts.push(`• Level: ${work.seniority}`);
+    if (work.company) parts.push(`• Company type: ${work.company}`);
   }
 
   if (userProfile.interests) {
     const interests = userProfile.interests;
-    if (interests.topics?.length) parts.push(`- Professional interests: ${interests.topics.join(", ")}`);
-    if (interests.passions?.length) parts.push(`- Passionate about: ${interests.passions.join(", ")}`);
-    if (interests.hobbies?.length) parts.push(`- Hobbies: ${interests.hobbies.join(", ")}`);
+    if (interests.topics?.length) parts.push(`• Tracks: ${interests.topics.join(", ")}`);
+    if (interests.passions?.length) parts.push(`• Cares deeply about: ${interests.passions.join(", ")}`);
   }
 
   if (userProfile.geography) {
     const geo = userProfile.geography;
-    if (geo.location) parts.push(`- Based in: ${geo.location}`);
-    if (geo.regionsOfInterest?.length) parts.push(`- Interested in regions: ${geo.regionsOfInterest.join(", ")}`);
+    if (geo.location) parts.push(`• Based in: ${geo.location}`);
+    if (geo.regionsOfInterest?.length) parts.push(`• Watches regions: ${geo.regionsOfInterest.join(", ")}`);
   }
 
   if (userProfile.focusQuery) {
-    parts.push(``, `SPECIFIC FOCUS: "${userProfile.focusQuery}"`);
+    parts.push(``, `🎯 PRIORITY FOCUS: "${userProfile.focusQuery}"`);
   }
 
   parts.push(
     "",
-    "INSTRUCTIONS:",
-    "- Connect news stories to the user's professional context and interests",
-    "- Highlight implications specific to their industry/role",
-    "- Prioritize actionable insights over general summaries",
-    "- If they have a specific focus question, address it directly",
-    "- Write in a " + (userProfile.preferences?.briefStyle || "analytical") + " style"
+    "SECTION GOAL: Make every story feel hand-picked for this specific reader. The 'Why This Matters' should explicitly connect to their industry, role, or interests.",
+    "",
+    "VOICE: Direct and personal. Write as if you're a trusted colleague saying 'you need to see this because...'",
+    "",
+    `STYLE: ${userProfile.preferences?.briefStyle === "executive" ? "Executive summary style—decisions and implications first" : userProfile.preferences?.briefStyle === "technical" ? "Technical depth—include data and methodology" : userProfile.preferences?.briefStyle === "conversational" ? "Conversational tone—explain like a colleague over coffee" : "Analytical—balanced depth with clear reasoning"}`
   );
 
   return parts.join("\n");
@@ -873,7 +910,15 @@ export async function generateSectionedBrief(
 }
 
 /**
- * Format the brief as markdown
+ * Estimate reading time based on word count (average 200 words/min for detailed content)
+ */
+function estimateReadingTime(text: string): number {
+  const wordCount = text.split(/\s+/).length;
+  return Math.ceil(wordCount / 200);
+}
+
+/**
+ * Format the brief as markdown with Smart Brevity enhancements
  */
 function formatBriefAsMarkdown(
   title: string,
@@ -881,19 +926,31 @@ function formatBriefAsMarkdown(
   usedArticles: number,
   uniqueSources: number
 ): string {
+  // Calculate total reading time
+  const totalReadingTime = sections.reduce(
+    (sum, s) => sum + estimateReadingTime(s.content),
+    0
+  );
+
   const sectionsMarkdown = sections
-    .map(
-      (section) => `## ${section.title}
+    .map((section) => {
+      const sectionSources = Array.from(
+        new Set(section.clusters.flatMap((c) => c.articles.map((a) => a.sourceName)))
+      );
+      const sectionReadTime = estimateReadingTime(section.content);
+
+      return `## ${section.title}
+*📖 ${sectionReadTime} min read • ${section.articleCount} articles*
 
 ${section.content}
 
-*${section.articleCount} articles from ${Array.from(new Set(section.clusters.flatMap((c) => c.articles.map((a) => a.sourceName)))).slice(0, 5).join(", ")}${section.clusters.flatMap((c) => c.articles).length > 5 ? " and more" : ""}*`
-    )
+*Sources: ${sectionSources.slice(0, 5).join(", ")}${sectionSources.length > 5 ? ` +${sectionSources.length - 5} more` : ""}*`;
+    })
     .join("\n\n---\n\n");
 
   return `# ${title}
 
-*Generated from ${usedArticles} articles across ${sections.length} sections*
+*📖 ${totalReadingTime} min total • ${usedArticles} articles from ${uniqueSources} sources across ${sections.length} sections*
 
 ---
 
