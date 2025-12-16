@@ -3,8 +3,9 @@ import { generateText } from "ai";
 import { logger } from "@trigger.dev/sdk";
 import type { ExaSearchResult } from "./exaClient";
 import type { ResearchQuery } from "./mastra";
-import type { UserProfileForBrief } from "./types/userProfile";
+import type { UserProfileForBrief, UserProfile } from "./types/userProfile";
 import { isSourceBlocked, isTopicBlocked } from "./types/userProfile";
+import { personalizeAndRank } from "./personalization";
 
 /**
  * Section configuration for multi-section briefs
@@ -844,8 +845,22 @@ export async function generateSectionedBrief(
     ? integrateResearchResults(clusters, researchResults)
     : clusters;
 
+  // Apply personalization with MMR diversity-aware re-ranking
+  // This filters blocked content, scores by relevance, and ensures diversity
+  const rankedClusters = personalizeAndRank(enrichedClusters, userProfile as UserProfile | undefined, {
+    maxResults: 30, // Keep enough clusters for all sections
+    enableSerendipity: true,
+    serendipityRatio: 0.12, // 12% serendipitous content
+  });
+
+  logger.info("Applied personalization ranking", {
+    inputClusters: enrichedClusters.length,
+    outputClusters: rankedClusters.length,
+    hasUserProfile: !!userProfile,
+  });
+
   // Allocate clusters to sections
-  const allocation = allocateClustersToSections(enrichedClusters, sections);
+  const allocation = allocateClustersToSections(rankedClusters, sections);
 
   // Generate content for each section
   const briefSections: BriefSection[] = [];
