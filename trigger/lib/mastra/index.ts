@@ -10,6 +10,24 @@
 // Re-export research query generation functions
 export { generateResearchQueries, generateDiscoveryQueries } from "./agents/researchAgent";
 
+// Re-export user profile types and utilities
+export type {
+  UserProfile,
+  UserProfileForResearch,
+  UserProfileForBrief,
+  CompanyType,
+  Seniority,
+  BriefStyle,
+  ContentDepth,
+  FocusTimeframe,
+} from "../types/userProfile";
+export {
+  getTrackedEntities,
+  isTopicBlocked,
+  isSourceBlocked,
+  getDiversityLevel,
+} from "../types/userProfile";
+
 // Types for research queries
 export type ResearchQueryIntent = "deepen" | "broaden" | "verify" | "personalize";
 

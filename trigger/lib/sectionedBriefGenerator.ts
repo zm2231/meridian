@@ -3,6 +3,8 @@ import { generateText } from "ai";
 import { logger } from "@trigger.dev/sdk";
 import type { ExaSearchResult } from "./exaClient";
 import type { ResearchQuery } from "./mastra";
+import type { UserProfileForBrief } from "./types/userProfile";
+import { isSourceBlocked, isTopicBlocked } from "./types/userProfile";
 
 /**
  * Section configuration for multi-section briefs
@@ -791,34 +793,8 @@ export function integrateResearchResults(
   return enrichedClusters.sort((a, b) => b.score - a.score);
 }
 
-/**
- * User profile type for personalized brief generation
- */
-export type UserProfileForBrief = {
-  work?: {
-    industry?: string;
-    company?: string;
-    role?: string;
-    seniority?: string;
-  };
-  interests?: {
-    hobbies?: string[];
-    passions?: string[];
-    topics?: string[];
-  };
-  geography?: {
-    location?: string;
-    country?: string;
-    regionsOfInterest?: string[];
-  };
-  preferences?: {
-    briefStyle?: "analytical" | "executive" | "conversational" | "technical";
-    depth?: "summary" | "detailed" | "deep-dive";
-    focusAreas?: string[];
-    avoidTopics?: string[];
-  };
-  focusQuery?: string;
-};
+// Re-export UserProfileForBrief for backwards compatibility
+export type { UserProfileForBrief } from "./types/userProfile";
 
 /**
  * Generate a full sectioned brief

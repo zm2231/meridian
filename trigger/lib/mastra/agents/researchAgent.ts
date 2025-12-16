@@ -2,6 +2,8 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { z } from "zod";
 import type { ClusterSummary, ResearchQuery, ResearchQueryIntent } from "../index";
+import type { UserProfileForResearch } from "../../types/userProfile";
+import { getTrackedEntities } from "../../types/userProfile";
 
 // Create Google AI provider instance
 const google = createGoogleGenerativeAI({
@@ -51,52 +53,33 @@ export const ResearchQuerySchema = z.object({
 
 export const ResearchQueriesArraySchema = z.array(ResearchQuerySchema);
 
-/**
- * User profile for personalized research queries
- */
-export type UserProfileForResearch = {
-  work?: {
-    industry?: string;
-    company?: string;
-    role?: string;
-    seniority?: string;
-  };
-  interests?: {
-    hobbies?: string[];
-    passions?: string[];
-    topics?: string[];
-  };
-  geography?: {
-    location?: string;
-    country?: string;
-    regionsOfInterest?: string[];
-  };
-  preferences?: {
-    focusAreas?: string[];
-    avoidTopics?: string[];
-  };
-  focusQuery?: string;
-};
+// Re-export UserProfileForResearch for backwards compatibility
+export type { UserProfileForResearch } from "../../types/userProfile";
 
 /**
  * Build user profile context for the agent prompt
+ * Now includes entity tracking for companies, people, and technologies
  */
 function buildUserProfileContext(userProfile?: UserProfileForResearch): string {
   if (!userProfile) return "";
 
   const parts: string[] = [];
 
+  // Professional context
   if (userProfile.work) {
     const work = userProfile.work;
     const workParts = [];
     if (work.industry) workParts.push(`Industry: ${work.industry}`);
     if (work.role) workParts.push(`Role: ${work.role}`);
     if (work.seniority) workParts.push(`Level: ${work.seniority}`);
+    if (work.department) workParts.push(`Department: ${work.department}`);
+    if (work.specialization) workParts.push(`Specialization: ${work.specialization}`);
     if (workParts.length > 0) {
       parts.push(`Professional Context: ${workParts.join(", ")}`);
     }
   }
 
+  // General interests
   if (userProfile.interests) {
     const interests = userProfile.interests;
     const allInterests = [
@@ -109,15 +92,49 @@ function buildUserProfileContext(userProfile?: UserProfileForResearch): string {
     }
   }
 
+  // Entity tracking - specific companies, people, technologies
+  const entities = getTrackedEntities(userProfile);
+  if (entities.companies.length > 0) {
+    parts.push(`🏢 Tracking Companies: ${entities.companies.join(", ")}`);
+  }
+  if (entities.people.length > 0) {
+    parts.push(`👤 Tracking People: ${entities.people.join(", ")}`);
+  }
+  if (entities.technologies.length > 0) {
+    parts.push(`🔧 Tracking Technologies: ${entities.technologies.join(", ")}`);
+  }
+
+  // Geographic interests
   if (userProfile.geography?.regionsOfInterest?.length) {
     parts.push(`Regions of Interest: ${userProfile.geography.regionsOfInterest.join(", ")}`);
   }
 
+  // Priority topics
   if (userProfile.preferences?.focusAreas?.length) {
     parts.push(`Priority Topics: ${userProfile.preferences.focusAreas.join(", ")}`);
   }
 
-  if (userProfile.focusQuery) {
+  // Topics to avoid (soft filter)
+  if (userProfile.preferences?.avoidTopics?.length) {
+    parts.push(`⚠️ Deprioritize Topics: ${userProfile.preferences.avoidTopics.join(", ")}`);
+  }
+
+  // Current focus and research priorities
+  if (userProfile.currentFocus) {
+    const focus = userProfile.currentFocus;
+    if (focus.query) {
+      parts.push(`🎯 Current Focus: "${focus.query}"`);
+    }
+    if (focus.researchTopics?.length) {
+      parts.push(`📚 Active Research: ${focus.researchTopics.join(", ")}`);
+    }
+    if (focus.activeProjects?.length) {
+      parts.push(`📋 Active Projects: ${focus.activeProjects.join(", ")}`);
+    }
+  }
+
+  // Legacy focusQuery support
+  if (userProfile.focusQuery && !userProfile.currentFocus?.query) {
     parts.push(`Specific Focus Question: "${userProfile.focusQuery}"`);
   }
 
