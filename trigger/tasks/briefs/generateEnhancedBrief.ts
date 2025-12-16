@@ -20,12 +20,55 @@ import {
 import { dynamicExaResearch, type DynamicExaResearchResult } from "../exa/dynamicExaResearch";
 import type { ClusterSummary } from "../../lib/mastra";
 
+/**
+ * Comprehensive user profile for personalized brief generation.
+ * Designed to be passed by an AI assistant when generating briefs.
+ */
+export type UserProfile = {
+  // Professional context
+  work?: {
+    industry?: string;        // e.g., "Technology", "Finance", "Healthcare"
+    company?: string;         // e.g., "Startup", "Fortune 500", "Government"
+    role?: string;            // e.g., "Software Engineer", "Product Manager", "Executive"
+    seniority?: string;       // e.g., "IC", "Manager", "Director", "C-Suite"
+  };
+
+  // Personal interests
+  interests?: {
+    hobbies?: string[];       // e.g., ["photography", "hiking", "chess"]
+    passions?: string[];      // e.g., ["climate action", "education equity", "open source"]
+    topics?: string[];        // e.g., ["AI/ML", "geopolitics", "space exploration"]
+  };
+
+  // Geographic relevance
+  geography?: {
+    location?: string;        // e.g., "San Francisco, CA"
+    country?: string;         // e.g., "United States"
+    regionsOfInterest?: string[];  // e.g., ["Asia Pacific", "Europe", "Middle East"]
+  };
+
+  // Content preferences
+  preferences?: {
+    briefStyle?: "analytical" | "executive" | "conversational" | "technical";
+    depth?: "summary" | "detailed" | "deep-dive";
+    focusAreas?: string[];    // Specific topics to prioritize
+    avoidTopics?: string[];   // Topics to de-prioritize
+  };
+
+  // Optional: specific focus for this brief
+  focusQuery?: string;        // e.g., "How will tariffs affect semiconductor supply chains?"
+};
+
 type GenerateEnhancedBriefPayload = {
   lookbackHours?: number;
   minArticles?: number;
   sections?: SectionConfig[];
   enableResearch?: boolean;
   maxResearchQueries?: number;
+  // NEW: User profile for personalization
+  userProfile?: UserProfile;
+  // NEW: Include personalized "For You" section
+  includeForYouSection?: boolean;
 };
 
 type GenerateEnhancedBriefResult = {
@@ -70,15 +113,42 @@ export const generateEnhancedBrief = task({
     const db = getDb();
     const lookbackHours = payload.lookbackHours ?? 48;
     const minArticles = payload.minArticles ?? 10;
-    const sections = payload.sections ?? DEFAULT_SECTIONS;
     const enableResearch = payload.enableResearch ?? true;
     const maxResearchQueries = payload.maxResearchQueries ?? 5;
+    const userProfile = payload.userProfile;
+    const includeForYouSection = payload.includeForYouSection ?? !!userProfile;
+
+    // Build sections: default + optional "For You" section based on user profile
+    let sections = payload.sections ?? [...DEFAULT_SECTIONS];
+
+    if (includeForYouSection && userProfile) {
+      // Create personalized "For You" section based on user profile
+      const forYouSection: SectionConfig = {
+        id: "for_you",
+        title: "For You",
+        type: "for_you",
+        maxArticles: 5,
+        priority: 0, // Highest priority - appears first
+        filter: {
+          topics: [
+            ...(userProfile.work?.industry ? [userProfile.work.industry] : []),
+            ...(userProfile.interests?.topics ?? []),
+            ...(userProfile.interests?.passions ?? []),
+            ...(userProfile.preferences?.focusAreas ?? []),
+          ],
+          geography: userProfile.geography?.regionsOfInterest,
+        },
+      };
+      sections = [forYouSection, ...sections];
+    }
 
     logger.info("Starting enhanced brief generation", {
       lookbackHours,
       minArticles,
       sectionCount: sections.length,
       enableResearch,
+      hasUserProfile: !!userProfile,
+      includeForYouSection,
     });
 
     // Calculate cutoff time
@@ -197,6 +267,7 @@ export const generateEnhancedBrief = task({
         const result = await dynamicExaResearch.triggerAndWait({
           clusters: clusterSummaries,
           maxQueries: maxResearchQueries,
+          userProfile,
         });
 
         if (result.ok) {
@@ -222,7 +293,8 @@ export const generateEnhancedBrief = task({
     const brief = await generateSectionedBrief(
       articlesForBrief,
       sections,
-      researchOutput?.results
+      researchOutput?.results,
+      userProfile
     );
 
     logger.info("Sectioned brief generated", {

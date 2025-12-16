@@ -288,7 +288,8 @@ function allocateClustersToSections(
 async function generateSectionSummary(
   section: SectionConfig,
   clusters: ArticleCluster[],
-  google: ReturnType<typeof createGoogleGenerativeAI>
+  google: ReturnType<typeof createGoogleGenerativeAI>,
+  userProfile?: UserProfileForBrief
 ): Promise<string> {
   if (clusters.length === 0) {
     return "";
@@ -308,7 +309,7 @@ ${cluster.articles
     )
     .join("\n\n");
 
-  const sectionPrompt = getSectionPrompt(section);
+  const sectionPrompt = getSectionPrompt(section, userProfile);
 
   const result = await generateText({
     model: google("gemini-2.5-flash"),
@@ -333,7 +334,7 @@ Use clear, professional prose. Focus on what decision-makers need to know.`,
 /**
  * Get section-specific prompt guidance
  */
-function getSectionPrompt(section: SectionConfig): string {
+function getSectionPrompt(section: SectionConfig, userProfile?: UserProfileForBrief): string {
   switch (section.type) {
     case "what_matters":
       return "You are a senior intelligence analyst writing the 'What Matters Now' section of a daily brief. Focus on the most significant global developments that could impact decision-makers.";
@@ -342,10 +343,62 @@ function getSectionPrompt(section: SectionConfig): string {
     case "topic":
       return `You are a subject matter expert in ${section.title}. Provide deep technical analysis of developments in this domain.`;
     case "for_you":
-      return "You are a personalized analyst creating a tailored brief based on the user's interests. Emphasize relevance and actionable insights.";
+      return buildForYouPrompt(userProfile);
     default:
       return "You are an intelligence analyst creating a concise brief.";
   }
+}
+
+/**
+ * Build a personalized prompt for the "For You" section based on user profile
+ */
+function buildForYouPrompt(userProfile?: UserProfileForBrief): string {
+  if (!userProfile) {
+    return "You are a personalized analyst creating a tailored brief based on the user's interests. Emphasize relevance and actionable insights.";
+  }
+
+  const parts: string[] = [
+    "You are a personalized intelligence analyst creating a tailored 'For You' section.",
+    "",
+    "USER CONTEXT:",
+  ];
+
+  if (userProfile.work) {
+    const work = userProfile.work;
+    if (work.industry) parts.push(`- Works in: ${work.industry}`);
+    if (work.role) parts.push(`- Role: ${work.role}`);
+    if (work.seniority) parts.push(`- Seniority: ${work.seniority}`);
+    if (work.company) parts.push(`- Company type: ${work.company}`);
+  }
+
+  if (userProfile.interests) {
+    const interests = userProfile.interests;
+    if (interests.topics?.length) parts.push(`- Professional interests: ${interests.topics.join(", ")}`);
+    if (interests.passions?.length) parts.push(`- Passionate about: ${interests.passions.join(", ")}`);
+    if (interests.hobbies?.length) parts.push(`- Hobbies: ${interests.hobbies.join(", ")}`);
+  }
+
+  if (userProfile.geography) {
+    const geo = userProfile.geography;
+    if (geo.location) parts.push(`- Based in: ${geo.location}`);
+    if (geo.regionsOfInterest?.length) parts.push(`- Interested in regions: ${geo.regionsOfInterest.join(", ")}`);
+  }
+
+  if (userProfile.focusQuery) {
+    parts.push(``, `SPECIFIC FOCUS: "${userProfile.focusQuery}"`);
+  }
+
+  parts.push(
+    "",
+    "INSTRUCTIONS:",
+    "- Connect news stories to the user's professional context and interests",
+    "- Highlight implications specific to their industry/role",
+    "- Prioritize actionable insights over general summaries",
+    "- If they have a specific focus question, address it directly",
+    "- Write in a " + (userProfile.preferences?.briefStyle || "analytical") + " style"
+  );
+
+  return parts.join("\n");
 }
 
 /**
@@ -383,12 +436,42 @@ export function integrateResearchResults(
 }
 
 /**
+ * User profile type for personalized brief generation
+ */
+export type UserProfileForBrief = {
+  work?: {
+    industry?: string;
+    company?: string;
+    role?: string;
+    seniority?: string;
+  };
+  interests?: {
+    hobbies?: string[];
+    passions?: string[];
+    topics?: string[];
+  };
+  geography?: {
+    location?: string;
+    country?: string;
+    regionsOfInterest?: string[];
+  };
+  preferences?: {
+    briefStyle?: "analytical" | "executive" | "conversational" | "technical";
+    depth?: "summary" | "detailed" | "deep-dive";
+    focusAreas?: string[];
+    avoidTopics?: string[];
+  };
+  focusQuery?: string;
+};
+
+/**
  * Generate a full sectioned brief
  */
 export async function generateSectionedBrief(
   articles: ArticleForSection[],
   sections: SectionConfig[] = DEFAULT_SECTIONS,
-  researchResults?: { query: { relatedClusterTitle?: string }; articles: ExaSearchResult[] }[]
+  researchResults?: { query: { relatedClusterTitle?: string }; articles: ExaSearchResult[] }[],
+  userProfile?: UserProfileForBrief
 ): Promise<SectionedBrief> {
   logger.info("Generating sectioned brief", {
     articleCount: articles.length,
@@ -430,7 +513,7 @@ export async function generateSectionedBrief(
       clusterCount: sectionClusters.length,
     });
 
-    const content = await generateSectionSummary(section, sectionClusters, google);
+    const content = await generateSectionSummary(section, sectionClusters, google, userProfile);
 
     briefSections.push({
       id: section.id,

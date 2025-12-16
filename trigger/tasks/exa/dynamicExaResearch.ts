@@ -5,10 +5,12 @@ import {
   type ClusterSummary,
   type ResearchQuery,
 } from "../../lib/mastra";
+import type { UserProfile } from "../briefs/generateEnhancedBrief";
 
 export type DynamicExaResearchPayload = {
   clusters: ClusterSummary[];
   maxQueries?: number;
+  userProfile?: UserProfile;
 };
 
 export type DynamicExaResearchResult = {
@@ -37,16 +39,17 @@ export const dynamicExaResearch = task({
     maxTimeoutInMs: 10000,
   },
   run: async (payload: DynamicExaResearchPayload): Promise<DynamicExaResearchResult> => {
-    const { clusters, maxQueries = 5 } = payload;
+    const { clusters, maxQueries = 5, userProfile } = payload;
 
     logger.info("Starting dynamic Exa research", {
       clusterCount: clusters.length,
       maxQueries,
+      hasUserProfile: !!userProfile,
     });
 
     // Step 1: Generate research queries using Mastra agent
     logger.info("Generating research queries from clusters");
-    const queries = await generateResearchQueries(clusters);
+    const queries = await generateResearchQueries(clusters, userProfile);
 
     if (queries.length === 0) {
       logger.warn("No research queries generated");

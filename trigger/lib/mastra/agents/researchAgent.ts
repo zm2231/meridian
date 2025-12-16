@@ -36,7 +36,7 @@ Return a JSON array of research queries. Each query should have:
 - daysBack: How far back to search (1-14 days)
 - relatedClusterTitle: Which cluster this query relates to`,
 
-  model: "google/gemini-2.0-flash",
+  model: "google/gemini-2.5-flash",
 });
 
 // Schema for parsing research queries from agent output
@@ -59,10 +59,86 @@ export const ResearchQuerySchema = z.object({
 export const ResearchQueriesArraySchema = z.array(ResearchQuerySchema);
 
 /**
+ * User profile for personalized research queries
+ */
+export type UserProfileForResearch = {
+  work?: {
+    industry?: string;
+    company?: string;
+    role?: string;
+    seniority?: string;
+  };
+  interests?: {
+    hobbies?: string[];
+    passions?: string[];
+    topics?: string[];
+  };
+  geography?: {
+    location?: string;
+    country?: string;
+    regionsOfInterest?: string[];
+  };
+  preferences?: {
+    focusAreas?: string[];
+    avoidTopics?: string[];
+  };
+  focusQuery?: string;
+};
+
+/**
+ * Build user profile context for the agent prompt
+ */
+function buildUserProfileContext(userProfile?: UserProfileForResearch): string {
+  if (!userProfile) return "";
+
+  const parts: string[] = [];
+
+  if (userProfile.work) {
+    const work = userProfile.work;
+    const workParts = [];
+    if (work.industry) workParts.push(`Industry: ${work.industry}`);
+    if (work.role) workParts.push(`Role: ${work.role}`);
+    if (work.seniority) workParts.push(`Level: ${work.seniority}`);
+    if (workParts.length > 0) {
+      parts.push(`Professional Context: ${workParts.join(", ")}`);
+    }
+  }
+
+  if (userProfile.interests) {
+    const interests = userProfile.interests;
+    const allInterests = [
+      ...(interests.topics || []),
+      ...(interests.passions || []),
+      ...(interests.hobbies || []),
+    ];
+    if (allInterests.length > 0) {
+      parts.push(`Interests: ${allInterests.join(", ")}`);
+    }
+  }
+
+  if (userProfile.geography?.regionsOfInterest?.length) {
+    parts.push(`Regions of Interest: ${userProfile.geography.regionsOfInterest.join(", ")}`);
+  }
+
+  if (userProfile.preferences?.focusAreas?.length) {
+    parts.push(`Priority Topics: ${userProfile.preferences.focusAreas.join(", ")}`);
+  }
+
+  if (userProfile.focusQuery) {
+    parts.push(`Specific Focus Question: "${userProfile.focusQuery}"`);
+  }
+
+  return parts.length > 0
+    ? `\n\n--- USER PROFILE ---\n${parts.join("\n")}\n--- END USER PROFILE ---\n`
+    : "";
+}
+
+/**
  * Generate research queries from article clusters
  */
 export async function generateResearchQueries(
-  clusters: ClusterSummary[]
+  clusters: ClusterSummary[],
+  userProfile?: UserProfileForResearch
 ): Promise<ResearchQuery[]> {
   if (clusters.length === 0) {
     return [];
@@ -80,14 +156,32 @@ Cluster ${i + 1}: "${c.title}"
     )
     .join("\n");
 
+  const userContext = buildUserProfileContext(userProfile);
+  const hasUserProfile = !!userProfile;
+
+  const basePrompt = `Analyze these ${clusters.length} article clusters and generate 3-5 targeted research queries to enhance our intelligence brief.
+
+${clusterContext}`;
+
+  const personalizedInstructions = hasUserProfile
+    ? `
+${userContext}
+
+IMPORTANT: The user has provided their profile above. Generate at least 1-2 queries with intent "personalize" that:
+- Connect current news to the user's industry/role
+- Explore implications for their specific interests
+- Answer their focus question if provided
+
+For example, if the user works in tech and there's news about tariffs, generate a query like "impact of China tariffs on semiconductor supply chain technology companies"
+`
+    : "";
+
   const response = await researchQueryAgent.generate([
     {
       role: "user",
-      content: `Analyze these ${clusters.length} article clusters and generate 3-5 targeted research queries to enhance our intelligence brief.
-
-${clusterContext}
-
-Return your response as a JSON array of research queries. Focus on the most important clusters and knowledge gaps.`,
+      content: `${basePrompt}
+${personalizedInstructions}
+Return your response as a JSON array of research queries. Focus on the most important clusters and knowledge gaps.${hasUserProfile ? " Include personalized queries based on the user profile." : ""}`,
     },
   ]);
 
