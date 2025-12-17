@@ -22,6 +22,7 @@ import { dynamicExaResearch, type DynamicExaResearchResult } from "../exa/dynami
 import type { ClusterSummary, ResearchQuery } from "../../lib/mastra";
 import type { ExaSearchResult } from "../../lib/exaClient";
 import type { UserProfile } from "../../lib/types/userProfile";
+import { getUserProfile } from "../../lib/users";
 
 type GenerateEnhancedBriefPayload = {
   lookbackHours?: number;
@@ -29,9 +30,11 @@ type GenerateEnhancedBriefPayload = {
   sections?: SectionConfig[];
   enableResearch?: boolean;
   maxResearchQueries?: number;
-  // NEW: User profile for personalization
+  // User ID to fetch profile from database
+  userId?: number;
+  // Direct user profile for personalization (takes precedence over userId)
   userProfile?: UserProfile;
-  // NEW: Include personalized "For You" section
+  // Include personalized "For You" section
   includeForYouSection?: boolean;
 };
 
@@ -79,7 +82,20 @@ export const generateEnhancedBrief = task({
     const minArticles = payload.minArticles ?? 10;
     const enableResearch = payload.enableResearch ?? true;
     const maxResearchQueries = payload.maxResearchQueries ?? 15; // Increased to accommodate discovery queries
-    const userProfile = payload.userProfile;
+
+    // Resolve user profile: direct profile takes precedence over userId
+    let userProfile = payload.userProfile;
+    if (!userProfile && payload.userId) {
+      logger.info("Fetching user profile from database", { userId: payload.userId });
+      const dbProfile = await getUserProfile(payload.userId);
+      if (dbProfile) {
+        userProfile = dbProfile;
+        logger.info("User profile loaded from database");
+      } else {
+        logger.warn("User profile not found in database", { userId: payload.userId });
+      }
+    }
+
     const includeForYouSection = payload.includeForYouSection ?? !!userProfile;
 
     // Build sections: default + optional "For You" section based on user profile

@@ -171,3 +171,111 @@ export const $article_summaries = pgTable(
     index('summaryEmbeddingIndex').using('hnsw', table.summary_embedding.op('vector_cosine_ops')),
   ]
 );
+
+// ============================================================
+// USER MANAGEMENT TABLES
+// ============================================================
+
+/**
+ * User profile JSONB type definitions
+ * Matches the UserProfile type from trigger/lib/types/userProfile.ts
+ */
+export type UserWorkProfile = {
+  industry?: string;
+  companyType?: string;
+  company?: string;
+  role?: string;
+  seniority?: string;
+  department?: string;
+  specialization?: string;
+};
+
+export type UserInterestsProfile = {
+  hobbies?: string[];
+  passions?: string[];
+  topics?: string[];
+  companies?: string[];
+  people?: string[];
+  technologies?: string[];
+};
+
+export type UserGeographyProfile = {
+  location?: string;
+  country?: string;
+  regionsOfInterest?: string[];
+  localNewsRadius?: number;
+};
+
+export type UserPreferencesProfile = {
+  briefStyle?: 'analytical' | 'executive' | 'conversational' | 'technical';
+  depth?: 'summary' | 'detailed' | 'deep-dive';
+  focusAreas?: string[];
+  avoidTopics?: string[];
+  blockedTopics?: string[];
+  blockedSources?: string[];
+  diversityLevel?: number;
+};
+
+export type UserCurrentFocusProfile = {
+  query?: string;
+  researchTopics?: string[];
+  activeProjects?: string[];
+  timeframe?: 'thisWeek' | 'thisMonth' | 'thisQuarter' | 'ongoing';
+};
+
+/**
+ * Users table - core user identity
+ * Authentication is handled externally (Clerk, etc.)
+ */
+export const $users = pgTable('users', {
+  id: serial('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  name: text('name'),
+  avatar_url: text('avatar_url'),
+  auth_provider: text('auth_provider'), // 'clerk', 'google', 'email', etc.
+  auth_provider_id: text('auth_provider_id'), // External ID from auth provider
+  created_at: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+  updated_at: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
+});
+
+/**
+ * User profiles - personalization data
+ * Stored as JSONB to match the flexible UserProfile type
+ */
+export const $user_profiles = pgTable('user_profiles', {
+  id: serial('id').primaryKey(),
+  user_id: integer('user_id')
+    .references(() => $users.id, { onDelete: 'cascade' })
+    .unique()
+    .notNull(),
+  work: jsonb('work').$type<UserWorkProfile>(),
+  interests: jsonb('interests').$type<UserInterestsProfile>(),
+  geography: jsonb('geography').$type<UserGeographyProfile>(),
+  preferences: jsonb('preferences').$type<UserPreferencesProfile>(),
+  current_focus: jsonb('current_focus').$type<UserCurrentFocusProfile>(),
+  created_at: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+  updated_at: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
+});
+
+/**
+ * User data sources - custom RSS feeds per user
+ * Users can add their own sources (Exa-primary, RSS as optional backup)
+ */
+export const $user_data_sources = pgTable(
+  'user_data_sources',
+  {
+    id: serial('id').primaryKey(),
+    user_id: integer('user_id')
+      .references(() => $users.id, { onDelete: 'cascade' })
+      .notNull(),
+    name: text('name').notNull(),
+    source_type: sourceTypeEnum().notNull().default('RSS'),
+    config: jsonb('config').$type<DataSourceConfigWrapperType>().notNull(),
+    is_enabled: boolean('is_enabled').default(true),
+    last_checked: timestamp('last_checked', { mode: 'date' }),
+    created_at: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+  },
+  table => [
+    index('userDataSourcesUserIdIndex').on(table.user_id),
+  ]
+);

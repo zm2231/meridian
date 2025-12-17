@@ -6,6 +6,7 @@ import eventsRouter from './routers/events.router';
 import openGraph from './routers/openGraph.router';
 import reportsRouter from './routers/reports.router';
 import sourcesRouter from './routers/sources.router';
+import usersRouter from './routers/users.router';
 
 export type HonoEnv = { Bindings: Env };
 
@@ -14,6 +15,7 @@ const app = new Hono<HonoEnv>()
   .get('/favicon.ico', async c => c.notFound()) // disable favicon
   .route('/reports', reportsRouter)
   .route('/sources', sourcesRouter)
+  .route('/users', usersRouter)
   .route('/openGraph', openGraph)
   .route('/events', eventsRouter)
   .route('/do', durableObjectsRouter)

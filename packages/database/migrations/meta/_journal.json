@@ -36,6 +36,13 @@
       "when": 1765867243994,
       "tag": "0004_perpetual_blur",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1765998549265,
+      "tag": "0005_silly_human_torch",
+      "breakpoints": true
     }
   ]
 }
