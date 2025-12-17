@@ -206,10 +206,19 @@ export const generateEnhancedBrief = task({
       count: processedArticles.length,
     });
 
-    if (processedArticles.length < minArticles) {
+    const needsBootstrap = processedArticles.length < minArticles;
+
+    if (needsBootstrap && !enableResearch) {
       throw new Error(
-        `Not enough articles with embeddings (${processedArticles.length}). Minimum required: ${minArticles}`
+        `Not enough articles with embeddings (${processedArticles.length}). Minimum required: ${minArticles}. Enable research to bootstrap from Exa.`
       );
+    }
+
+    if (needsBootstrap) {
+      logger.info("Not enough RSS articles, will bootstrap from Exa research", {
+        rssArticles: processedArticles.length,
+        minRequired: minArticles,
+      });
     }
 
     // Transform to expected type
@@ -232,12 +241,14 @@ export const generateEnhancedBrief = task({
         };
       });
 
-    // Execute dynamic research if enabled
+    // Execute dynamic research if enabled (always run when bootstrapping or supplementing)
     let researchOutput: DynamicExaResearchResult | null = null;
     let researchResults: { query: ResearchQuery; articles: ExaSearchResult[] }[] | undefined;
 
-    if (enableResearch && articlesForBrief.length >= minArticles) {
-      logger.info("Executing dynamic Exa research");
+    if (enableResearch) {
+      logger.info("Executing dynamic Exa research", {
+        mode: needsBootstrap ? "bootstrap" : "supplement",
+      });
 
       // Generate unique run ID for this research batch
       const researchRunId = `research_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;

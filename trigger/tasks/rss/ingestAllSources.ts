@@ -18,6 +18,7 @@ export const ingestAllSources = schedules.task({
 
     // Find all sources where lastChecked + scrape_frequency_minutes <= now
     // This means the source is due for checking
+    const nowIso = now.toISOString();
     const sourcesToCheck = await db
       .select({
         id: $data_sources.id,
@@ -29,7 +30,7 @@ export const ingestAllSources = schedules.task({
       .where(
         sql`(
           ${$data_sources.lastChecked} IS NULL
-          OR ${$data_sources.lastChecked} + (${$data_sources.scrape_frequency_minutes} * interval '1 minute') <= ${now}
+          OR ${$data_sources.lastChecked} + (${$data_sources.scrape_frequency_minutes} * interval '1 minute') <= ${nowIso}::timestamptz
         )`
       );
 
