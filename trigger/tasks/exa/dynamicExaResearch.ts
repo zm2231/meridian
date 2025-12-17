@@ -6,7 +6,7 @@ import {
   type ClusterSummary,
   type ResearchQuery,
 } from "../../lib/mastra";
-import type { UserProfile } from "../briefs/generateEnhancedBrief";
+import type { UserProfile } from "../../lib/types/userProfile";
 import { getDb } from "../../lib/db";
 import { $research_articles } from "@meridian/database";
 

@@ -21,45 +21,7 @@ import {
 import { dynamicExaResearch, type DynamicExaResearchResult } from "../exa/dynamicExaResearch";
 import type { ClusterSummary, ResearchQuery } from "../../lib/mastra";
 import type { ExaSearchResult } from "../../lib/exaClient";
-
-/**
- * Comprehensive user profile for personalized brief generation.
- * Designed to be passed by an AI assistant when generating briefs.
- */
-export type UserProfile = {
-  // Professional context
-  work?: {
-    industry?: string;        // e.g., "Technology", "Finance", "Healthcare"
-    company?: string;         // e.g., "Startup", "Fortune 500", "Government"
-    role?: string;            // e.g., "Software Engineer", "Product Manager", "Executive"
-    seniority?: string;       // e.g., "IC", "Manager", "Director", "C-Suite"
-  };
-
-  // Personal interests
-  interests?: {
-    hobbies?: string[];       // e.g., ["photography", "hiking", "chess"]
-    passions?: string[];      // e.g., ["climate action", "education equity", "open source"]
-    topics?: string[];        // e.g., ["AI/ML", "geopolitics", "space exploration"]
-  };
-
-  // Geographic relevance
-  geography?: {
-    location?: string;        // e.g., "San Francisco, CA"
-    country?: string;         // e.g., "United States"
-    regionsOfInterest?: string[];  // e.g., ["Asia Pacific", "Europe", "Middle East"]
-  };
-
-  // Content preferences
-  preferences?: {
-    briefStyle?: "analytical" | "executive" | "conversational" | "technical";
-    depth?: "summary" | "detailed" | "deep-dive";
-    focusAreas?: string[];    // Specific topics to prioritize
-    avoidTopics?: string[];   // Topics to de-prioritize
-  };
-
-  // Optional: specific focus for this brief
-  focusQuery?: string;        // e.g., "How will tariffs affect semiconductor supply chains?"
-};
+import type { UserProfile } from "../../lib/types/userProfile";
 
 type GenerateEnhancedBriefPayload = {
   lookbackHours?: number;
@@ -137,6 +99,10 @@ export const generateEnhancedBrief = task({
             ...(userProfile.interests?.topics ?? []),
             ...(userProfile.interests?.passions ?? []),
             ...(userProfile.preferences?.focusAreas ?? []),
+            // Entity tracking: companies, people, technologies
+            ...(userProfile.interests?.companies ?? []),
+            ...(userProfile.interests?.people ?? []),
+            ...(userProfile.interests?.technologies ?? []),
           ],
           geography: userProfile.geography?.regionsOfInterest,
         },
