@@ -1,0 +1,81 @@
+[project]
+name = "meridian_agent"
+version = "0.1.0"
+description = "Python agent service for Meridian - conversational AI assistant with dual-agent architecture"
+authors = [{ name = "Zain", email = "zain@meridian.news" }]
+requires-python = ">=3.11"
+dependencies = [
+    # Web framework
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.34.0",
+
+    # Configuration & validation
+    "pydantic>=2.9.0,<2.11.0",
+    "pydantic-settings>=2.6.0",
+    "python-dotenv>=1.1.0",
+
+    # Database
+    "sqlalchemy[asyncio]>=2.0.0,<2.1.0",
+    "asyncpg>=0.30.0",
+
+    # Redis (async queue)
+    "redis>=5.2.0",
+
+    # Composio (auth + service integrations)
+    "composio-core>=0.7.0",
+    "composio-langchain>=0.7.0",
+
+    # AI/LLM
+    "anthropic>=0.42.0",
+    "openai>=1.50.0",
+
+    # LangGraph for agent orchestration (dual-agent architecture)
+    "langgraph>=0.2.0",
+    "langchain-core>=0.3.0",
+    "langchain-anthropic>=0.3.0",
+
+    # HTTP client
+    "httpx>=0.28.0",
+
+    # Scheduling (proactive brief delivery)
+    "apscheduler>=3.10.0",
+
+    # Messaging (WhatsApp/Twilio)
+    "twilio>=9.0.0",
+
+    # Authentication (JWT)
+    "pyjwt>=2.9.0",
+    "passlib[bcrypt]>=1.7.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+# Configuration for Ruff (Linter/Formatter)
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "T20", "SIM", "PTH"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# Configuration for Mypy (Type Checker)
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+# Build system config
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
